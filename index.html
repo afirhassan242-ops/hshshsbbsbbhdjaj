@@ -150,7 +150,7 @@
     // আপনার VPLINK লিঙ্কটি এখানে বসান
     const VPLINK_BASE_URL = "https://vplink.in/QXwRUB"; 
     
-    // আপনার ওয়েবসাইটের লিংক (এটি অটোমেটিক কারেন্ট পেজের লিংক নিয়ে নেবে)
+    // VPLink থেকে ফিরে আসার জন্য আপনার ওয়েবসাইটের লিংক
     const BASE_URL = window.location.origin + window.location.pathname;
 
     // ==========================================
@@ -158,7 +158,7 @@
     // ==========================================
     document.addEventListener("DOMContentLoaded", () => {
       const urlParams = new URLSearchParams(window.location.search);
-      const tokenFromUrl = urlParams.get('token'); // শর্টনার থেকে আসা টোকেন
+      const isUnlocked = urlParams.get('unlocked'); // VPLink থেকে ফিরে আসার সিগন্যাল
 
       const initialState = document.getElementById('initialState');
       const loadingState = document.getElementById('loadingState');
@@ -167,78 +167,78 @@
       const continueBtn = document.getElementById('continueBtn');
       const btnText = document.getElementById('btnText');
 
-      if (tokenFromUrl) {
-        // ১. ইউজার টোকেন নিয়ে ফিরে এসেছে -> লোডিং দেখাও
+      if (isUnlocked === 'true') {
+        // ইউজার শর্টনার থেকে ফিরে এসেছে
         initialState.style.display = 'none';
         loadingState.style.display = 'block';
 
-        // ২. Firebase চেক করা হচ্ছে টোকেনটি সত্যি কিনা
-        db.ref("Zerox_tokens/" + tokenFromUrl).once('value').then((snapshot) => {
-          if (snapshot.exists()) {
-            const tokenData = snapshot.val();
-            
-            // টোকেনটি ১৫ মিনিটের মধ্যে ব্যবহার করতে হবে
-            if (Date.now() - tokenData.created_at < 15 * 60 * 1000) {
-              // ভেরিফিকেশন সফল! টোকেনটি ডিলিট করে দাও (যাতে পুনরায় ব্যবহার না হয়)
-              db.ref("Zerox_tokens/" + tokenFromUrl).remove();
+        // লোকাল স্টোরেজে টোকেন চেক করা
+        const localToken = localStorage.getItem("vplink_user_token");
+
+        if (localToken) {
+          // টোকেন ফায়ারবেজে আছে কিনা চেক করা
+          db.ref("Zerox_tokens/" + localToken).once('value').then((snapshot) => {
+            if (snapshot.exists()) {
+              const tokenData = snapshot.val();
               
-              // Key জেনারেট করো
-              loadingState.style.display = 'none';
-              keyRevealState.classList.add('active');
-              generateAndSaveKey();
+              // টোকেন ১৫ মিনিটের ভেতরে কিনা
+              if (Date.now() - tokenData.created_at < 15 * 60 * 1000) {
+                // ভেরিফিকেশন সফল! টোকেন ডিলিট করে দাও
+                db.ref("Zerox_tokens/" + localToken).remove();
+                localStorage.removeItem("vplink_user_token");
+                
+                // Key জেনারেট করো
+                loadingState.style.display = 'none';
+                keyRevealState.classList.add('active');
+                generateAndSaveKey();
+              } else {
+                loadingState.style.display = 'none';
+                errorState.style.display = 'block';
+                localStorage.removeItem("vplink_user_token");
+              }
             } else {
-              // টোকেনের সময় শেষ
               loadingState.style.display = 'none';
               errorState.style.display = 'block';
             }
-          } else {
-            // ভুয়া টোকেন বা সরাসরি লিংকে ঢোকার চেষ্টা
+          }).catch(() => {
             loadingState.style.display = 'none';
             errorState.style.display = 'block';
-          }
-        }).catch((error) => {
+          });
+        } else {
+          // লোকাল স্টোরেজে টোকেন নেই (মানে সরাসরি ?unlocked=true দিয়ে ঢুকেছে)
           loadingState.style.display = 'none';
           errorState.style.display = 'block';
-        });
+        }
 
       } else {
         // সাধারণ অবস্থা: ইউজার প্রথমবার এসেছে
-        
-        // চেক করা হচ্ছে সে ম্যানুয়ালি ?unlocked=true দিয়ে ঢোকার চেষ্টা করছে কিনা
-        if (urlParams.get('unlocked') === 'true') {
-          initialState.style.display = 'none';
-          errorState.style.display = 'block';
-          return;
-        }
-
-        // Continue বাটনে ক্লিক করলে টোকেন তৈরি হবে এবং শর্টনারে যাবে
         continueBtn.addEventListener('click', () => {
           btnText.innerText = "Redirecting...";
           continueBtn.style.opacity = "0.7";
           
-          // ৩. একটি ইউনিক সিক্রেট টোকেন জেনারেট করা
+          // ১. একটি ইউনিক সিক্রেট টোকেন জেনারেট করা
           const secretToken = "TK-" + Math.random().toString(36).substring(2, 15) + Date.now().toString(36);
           
-          // ৪. Firebase-এ টোকেনটি সেভ করা (মেয়াদ ১৫ মিনিট)
+          // ২. টোকেনটি ব্রাউজারের লোকাল স্টোরেজে সেভ করা
+          localStorage.setItem("vplink_user_token", secretToken);
+
+          // ৩. ফায়ারবেজে টোকেনটি সেভ করা (মেয়াদ ১৫ মিনিট)
           db.ref("Zerox_tokens/" + secretToken).set({
             created_at: Date.now(),
             used: false
           }).then(() => {
-            // ৫. টোকেনটি সহ ইউজারকে আপনার VPLINK-এ পাঠানো
-            // VPLink-এর লিংকের শেষে আমরা আমাদের ওয়েবসাইটের লিংক + টোকেন দিচ্ছি
-            // VPLink-এর সেটিংসে যদি 'Redirect URL' সেট করার অপশন থাকে, তবে সেখানে 
-            // BASE_URL + "?token=" + secretToken এই ফরম্যাটটি দিন।
+            // ৪. ইউজারকে VPLink-এ পাঠানো। 
+            // VPLink শেষে তাকে BASE_URL + "?unlocked=true" তে পাঠাবে
+            // (VPLink ড্যাশবোর্ডে ডেস্টিনেশন লিংক হিসেবে BASE_URL + "?unlocked=true" সেট করে রাখতে হবে)
             
-            // (এখানে আমরা সরাসরি VPLink-এ পাঠাচ্ছি, VPLink কাজ শেষে আমাদের পেজে পাঠাবে)
-            const finalUrl = encodeURIComponent(BASE_URL + "?token=" + secretToken);
-            
-            // VPLink-এর নিজস্ব রিডাইরেক্ট সিস্টেম থাকলে এটি কাজ করবে
-            window.location.href = VPLINK_BASE_URL + "?token=" + secretToken; 
+            // এখানে আমরা VPLink-এর মূল লিংকেই পাঠাচ্ছি
+            window.location.href = VPLINK_BASE_URL; 
             
           }).catch((err) => {
             alert("Database Error! Please try again.");
             btnText.innerText = "Continue to Step";
             continueBtn.style.opacity = "1";
+            localStorage.removeItem("vplink_user_token");
           });
         });
       }
@@ -271,7 +271,7 @@
 
       db.ref("Zerox_keys/" + keyCode).set(keyData)
         .then(() => {
-          // URL থেকে টোকেন মুছে ফেলা
+          // URL পরিষ্কার করা
           window.history.replaceState({}, document.title, window.location.pathname);
         })
         .catch((error) => {
@@ -280,4 +280,4 @@
     }
   </script>
 </body>
-</html>
+        </html>
