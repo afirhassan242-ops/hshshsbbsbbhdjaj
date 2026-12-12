@@ -37,16 +37,11 @@
     .btn { width: 100%; padding: 16px; border-radius: 12px; border: none; background-color: #d4d4d4; color: #000; font-size: 15px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: opacity 0.2s; }
     .btn:active { opacity: 0.8; }
     .btn svg { width: 18px; height: 18px; stroke: #000; }
-    
-    /* Key Reveal Section */
     .key-reveal-box { display: none; flex-direction: column; gap: 16px; animation: fadeIn 0.4s ease; }
     .key-reveal-box.active { display: flex; }
     .key-display { background: var(--surface-2); border: 1px dashed var(--primary); padding: 20px; border-radius: 12px; text-align: center; font-size: 20px; font-weight: 700; letter-spacing: 2px; color: #4ade80; word-break: break-all; }
     .success-text { text-align: center; font-size: 14px; color: #4ade80; margin-bottom: 8px; }
-    
-    /* Refresh Timer Text */
     .refresh-timer-text { text-align: center; font-size: 12px; color: #f59e0b; font-weight: bold; margin-top: 5px; }
-
     .loading-text { text-align: center; color: var(--muted); font-size: 14px; }
     .error-text { text-align: center; color: #ef4444; font-size: 14px; }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
@@ -94,13 +89,11 @@
         </button>
       </div>
 
-      <!-- Final State (Key Reveal) -->
       <div id="keyRevealState" class="key-reveal-box">
         <h2>🎉 Access Granted!</h2>
         <p class="success-text">Your 24-hour VIP key has been generated successfully.</p>
         <div class="key-display" id="generatedKey">LOADING...</div>
         
-        <!-- ১০ সেকেন্ডের রিফ্রেশ টাইমার -->
         <p class="refresh-timer-text" id="refreshTimer">Page will refresh in 10s...</p>
 
         <div class="notice-box" style="margin-top: 5px; margin-bottom: 0;">
@@ -116,7 +109,6 @@
         </div>
       </div>
 
-      <!-- Error State -->
       <div id="errorState" style="display: none; text-align: center; padding: 20px 0;">
         <h2 style="color: #ef4444; margin-bottom: 10px;">Verification Failed</h2>
         <p class="error-text">You bypassed the shortener or did not wait for 150 seconds. Please complete the step properly to get a key.</p>
@@ -147,7 +139,7 @@
     // আপনার VPLINK লিঙ্ক
     const VPLINK_BASE_URL = "https://vplink.in/QXwRUB"; 
     
-    // ⏱️ এখানে সময় পরিবর্তন করা হয়েছে (১৫০ সেকেন্ড = 150000 মিলি সেকেন্ড)
+    // ১৫০ সেকেন্ড = 150000 মিলি সেকেন্ড
     const MIN_WAIT_TIME_MS = 150000; 
 
     document.addEventListener("DOMContentLoaded", () => {
@@ -160,22 +152,23 @@
       const continueBtn = document.getElementById('continueBtn');
       const btnText = document.getElementById('btnText');
 
+      // যদি URL-এ ?unlocked=true থাকে (শর্টনার থেকে ফিরে এসেছে)
       if (isUnlocked === 'true') {
         initialState.style.display = 'none';
         
+        // ব্রাউজারের লোকাল স্টোরেজ থেকে টাইমার চেক করা
         const clickTime = localStorage.getItem("vplink_click_time");
         
         if (clickTime) {
           const timeDiff = Date.now() - parseInt(clickTime);
           
-          // চেক করা হচ্ছে ইউজার ১৫০ সেকেন্ড পার করেছে কিনা
           if (timeDiff >= MIN_WAIT_TIME_MS) { 
-            // টাইমার সফল, সাথে সাথে Key দেখাও
+            // ১৫০ সেকেন্ড পার হয়েছে, Key দাও
             keyRevealState.classList.add('active');
             generateAndSaveKey();
             localStorage.removeItem("vplink_click_time"); 
 
-            // ১০ সেকেন্ডের কাউন্টডাউন শুরু করো (Key দেখানোর পর)
+            // ১০ সেকেন্ডের রিফ্রেশ টাইমার
             let timeLeft = 10;
             const timerEl = document.getElementById('refreshTimer');
             
@@ -185,24 +178,24 @@
               
               if (timeLeft <= 0) {
                 clearInterval(timer);
-                // ১০ সেকেন্ড শেষ, পেজ রিফ্রেশ করো
                 window.location.href = window.location.pathname; 
               }
             }, 1000);
 
           } else {
-            // ১৫০ সেকেন্ড হয়নি, তাই এরর
+            // ১৫০ সেকেন্ড হয়নি, তাই Key দেব না
             errorState.style.display = 'block';
           }
         } else {
-          // সরাসরি লিংকে ঢোকার চেষ্টা
+          // লোকাল স্টোরেজে টাইমার নেই, মানে সরাসরি লিংকে ঢুকেছে
           errorState.style.display = 'block';
         }
       } else {
+        // প্রথমবার পেজে ঢুকলে
         continueBtn.addEventListener('click', () => {
           btnText.innerText = "Redirecting...";
           continueBtn.style.opacity = "0.7";
-          // ক্লিক করার সময় সেভ করা
+          // ক্লিক করার সময় ব্রাউজারে সেভ করে রাখা
           localStorage.setItem("vplink_click_time", Date.now().toString());
           window.location.href = VPLINK_BASE_URL; 
         });
@@ -235,7 +228,7 @@
 
       db.ref("Zerox_keys/" + keyCode).set(keyData)
         .catch((error) => {
-          document.getElementById('generatedKey').innerText = "ERROR: Try Again";
+          document.getElementById('generatedKey').innerText = "ERROR: Try again";
         });
     }
   </script>
