@@ -89,6 +89,10 @@
         </button>
       </div>
 
+      <div id="loadingState" style="display: none; text-align: center; padding: 20px 0;">
+        <p class="loading-text">Generating Secure Link... Please wait.</p>
+      </div>
+
       <div id="keyRevealState" class="key-reveal-box">
         <h2>🎉 Access Granted!</h2>
         <p class="success-text">Your 24-hour VIP key has been generated successfully.</p>
@@ -111,7 +115,7 @@
 
       <div id="errorState" style="display: none; text-align: center; padding: 20px 0;">
         <h2 style="color: #ef4444; margin-bottom: 10px;">Verification Failed</h2>
-        <p class="error-text">You bypassed the shortener or did not wait for 110 seconds. Please complete the step properly to get a key.</p>
+        <p class="error-text">Something went wrong or you bypassed the step. Please try again.</p>
         <button class="btn" style="margin-top: 20px; background: #ef4444; color: #fff;" onclick="window.location.href=window.location.pathname">
           Try Again
         </button>
@@ -136,67 +140,71 @@
     }
     const db = firebase.database();
 
-    // আপনার VPLINK লিঙ্ক
-    const VPLINK_BASE_URL = "https://vplink.in/QXwRUB"; 
+    // ==========================================
+    // 🔴 VPLINK API CONFIGURATION
+    // ==========================================
+    // আপনার স্ক্রিনশট থেকে নেওয়া API Key
+    const VPLINK_API_KEY = "01e4b994409711f96a76dc7d4c07264e25feb6a9"; 
     
-    // ⏱️ টাইমার পরিবর্তন করা হয়েছে: ১১০ সেকেন্ড = 110000 মিলি সেকেন্ড
-    const MIN_WAIT_TIME_MS = 110000; 
+    // আপনার ওয়েবসাইটের মূল লিংক
+    const MY_WEBSITE = window.location.origin + window.location.pathname;
 
     document.addEventListener("DOMContentLoaded", () => {
       const urlParams = new URLSearchParams(window.location.search);
+      // VPLink কাজ শেষে ?unlocked=true দিয়ে ফেরত পাঠাবে
       const isUnlocked = urlParams.get('unlocked'); 
 
       const initialState = document.getElementById('initialState');
+      const loadingState = document.getElementById('loadingState');
       const keyRevealState = document.getElementById('keyRevealState');
       const errorState = document.getElementById('errorState');
       const continueBtn = document.getElementById('continueBtn');
-      const btnText = document.getElementById('btnText');
 
       if (isUnlocked === 'true') {
+        // ইউজার শর্টনার থেকে ফিরে এসেছে -> Key দাও
         initialState.style.display = 'none';
-        
-        const clickTime = localStorage.getItem("vplink_click_time");
-        
-        if (clickTime) {
-          const timeDiff = Date.now() - parseInt(clickTime);
-          
-          // চেক করা হচ্ছে ইউজার ১১০ সেকেন্ড পার করেছে কিনা
-          if (timeDiff >= MIN_WAIT_TIME_MS) { 
-            // টাইমার সফল, সাথে সাথে Key দেখাও
-            keyRevealState.classList.add('active');
-            generateAndSaveKey();
-            localStorage.removeItem("vplink_click_time"); 
+        keyRevealState.classList.add('active');
+        generateAndSaveKey();
 
-            // ১০ সেকেন্ডের কাউন্টডাউন শুরু করো (Key দেখানোর পর)
-            let timeLeft = 10;
-            const timerEl = document.getElementById('refreshTimer');
-            
-            const timer = setInterval(() => {
-              timeLeft--;
-              timerEl.innerText = `Page will refresh in ${timeLeft}s...`;
-              
-              if (timeLeft <= 0) {
-                clearInterval(timer);
-                // ১০ সেকেন্ড শেষ, পেজ রিফ্রেশ করো
-                window.location.href = window.location.pathname; 
-              }
-            }, 1000);
-
-          } else {
-            // ১১০ সেকেন্ড হয়নি, তাই এরর
-            errorState.style.display = 'block';
+        // ১০ সেকেন্ডের রিফ্রেশ টাইমার
+        let timeLeft = 10;
+        const timerEl = document.getElementById('refreshTimer');
+        const timer = setInterval(() => {
+          timeLeft--;
+          timerEl.innerText = `Page will refresh in ${timeLeft}s...`;
+          if (timeLeft <= 0) {
+            clearInterval(timer);
+            window.location.href = window.location.pathname; 
           }
-        } else {
-          // সরাসরি লিংকে ঢোকার চেষ্টা
-          errorState.style.display = 'block';
-        }
+        }, 1000);
+
       } else {
+        // প্রথমবার এসেছে -> API দিয়ে লিংক বানিয়ে VPLink-এ পাঠাও
         continueBtn.addEventListener('click', () => {
-          btnText.innerText = "Redirecting...";
-          continueBtn.style.opacity = "0.7";
-          // ক্লিক করার সময় সেভ করা
-          localStorage.setItem("vplink_click_time", Date.now().toString());
-          window.location.href = VPLINK_BASE_URL; 
+          initialState.style.display = 'none';
+          loadingState.style.display = 'block';
+
+          // VPLink API URL (আপনার স্ক্রিনশটের ফরম্যাট অনুযায়ী)
+          const destUrl = encodeURIComponent(MY_WEBSITE + "?unlocked=true");
+          const apiUrl = `https://vplink.in/api?api=${VPLINK_API_KEY}&url=${destUrl}&format=text`;
+
+          // API থেকে শর্ট লিংক আনা হচ্ছে
+          fetch(apiUrl)
+            .then(response => response.text())
+            .then(shortUrl => {
+              // যদি সফলভাবে লিংক পায়
+              if (shortUrl && shortUrl.includes("vplink.in")) {
+                window.location.href = shortUrl.trim(); // ইউজারকে VPLink-এ পাঠাও
+              } else {
+                // লিংক না পেলে এরর
+                loadingState.style.display = 'none';
+                errorState.style.display = 'block';
+              }
+            })
+            .catch(error => {
+              loadingState.style.display = 'none';
+              errorState.style.display = 'block';
+            });
         });
       }
     });
